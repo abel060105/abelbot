@@ -105,6 +105,8 @@
     <div>Size OKX Delta: <b id="dashTradeOkx">-</b></div>
     <div>Agregasi OKX: <b id="dashAgg">-</b></div>
     <div>Sinyal Pakai: <b id="dashSinyal">-</b></div>
+    <div>Setting EA MT5: <b id="dashEaCfg" style="color:#facc15">-</b></div>
+    <div>BE / Trailing: <b id="dashEaBeTrail" style="color:#38bdf8">-</b></div>
     <div>XAUT: <b id="dashXaut">-</b></div>
     <div>MT5: <b id="dashMt5">-</b></div>
     <div>Status WS: <b id="dashWs">-</b></div>
@@ -177,6 +179,8 @@ async function load(){
     document.getElementById('dashTradeOkx').innerText=tradeMinOkx.toFixed(3)+' XAU (Delta)';
     document.getElementById('dashAgg').innerText=aggSec+'s';
     document.getElementById('dashSinyal').innerText=sinyalTxt;
+    document.getElementById('dashEaCfg').innerText=`Lot ${cfg.lot_raw||cfg.lot||0.01} • SL ${cfg.sl_pips_raw||cfg.sl_pips||50} pips • TP ${cfg.tp_pips_raw||cfg.tp_pips||50} pips`;
+    document.getElementById('dashEaBeTrail').innerText=`BE ${cfg.be_on?'ON':'OFF'} (${cfg.be_start_raw||cfg.be_start||20}/${cfg.be_stop_raw||cfg.be_stop||5}) • Trail ${cfg.trailing_on?'ON':'OFF'} (${cfg.trailing_start_raw||cfg.trailing_start||30}/${cfg.trailing_stop_raw||cfg.trailing_stop||15})`;
     document.getElementById('dashXaut').innerText=price?'$'+price.toFixed(2):'-';
     document.getElementById('dashMt5').innerText=mt5Price?'$'+mt5Price.toFixed(2)+' (RDP)':'Belum nyambung - RDP belum jalan';
     document.getElementById('dashWs').innerText=(d.exchanges?.bybit_trade||'-')+' / '+(d.exchanges?.okx_trade||'-');
