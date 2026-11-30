@@ -1,5 +1,6 @@
-// ABEL BOT - FINAL + PANDUAN KETIK + JAM WIB
+// ABEL BOT - FINAL + PANDUAN KETIK + JAM WIB + EA MT5 SETTINGS
 // /status /help /sinyalpakai /settingbybit /settingokx
+// /lot /sl /tp /setbe /bestart /bestop /trailing /trailingstart /trailingstop
 // Semua setting ketik manual, angka ditampilin persis ketikan lo
 // /status TANPA harga XAUT
 // JAM: SEMUA WIB (Asia/Jakarta) - dipaksa, gak ngikut jam server Render (UTC)
@@ -28,8 +29,24 @@ let TRADE_MIN_OKX_RAW = '50000';
 let TRADE_MIN_OKX = 50000;
 let OKX_AGG_SEC_RAW = '5';
 let OKX_AGG_SEC = 5;
+
+// SETTING EA MT5 (Bisa diubah via Telegram)
+let LOT_RAW = '0.01';
+let SL_PIPS_RAW = '50';
 let SL_PIPS = 50;
+let TP_PIPS_RAW = '50';
 let TP_PIPS = 50;
+let BE_ON = false;
+let BE_START_RAW = '20';
+let BE_START = 20;
+let BE_STOP_RAW = '5';
+let BE_STOP = 5;
+let TRAILING_ON = false;
+let TRAILING_START_RAW = '30';
+let TRAILING_START = 30;
+let TRAILING_STOP_RAW = '15';
+let TRAILING_STOP = 15;
+
 let CFG = { lot: 0.01, simbol: 'XAUUSD', isCent: false };
 let RECAP_EVERY = 100;
 
@@ -61,6 +78,12 @@ function parseNum(str){
   let s = String(str).trim().replace(',', '.').replace(/[^0-9.\-]/g,'');
   if(!s) return NaN;
   return parseFloat(s);
+}
+function parseOnOff(str){
+  let t = String(str||'').toLowerCase().trim();
+  if(t==='1' || t==='on' || t==='aktif' || t==='nyala' || t==='true' || t==='yes') return true;
+  if(t==='0' || t==='off' || t==='mati' || t==='nonaktif' || t==='false' || t==='no') return false;
+  return null;
 }
 function generateSetupId(){
   const chars='ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let id='';
@@ -192,6 +215,15 @@ async function setMyCommands(){
     {command:'sinyalpakai',description:'ON/OFF sinyal'},
     {command:'settingbybit',description:'Setting Bybit'},
     {command:'settingokx',description:'Setting OKX'},
+    {command:'lot',description:'Setting Lot MT5'},
+    {command:'sl',description:'Setting SL Pips'},
+    {command:'tp',description:'Setting TP Pips'},
+    {command:'setbe',description:'Set BE ON / OFF'},
+    {command:'bestart',description:'BE Start (pips)'},
+    {command:'bestop',description:'BE Stop / Lock (pips)'},
+    {command:'trailing',description:'Trailing ON / OFF'},
+    {command:'trailingstart',description:'Trailing Start (pips)'},
+    {command:'trailingstop',description:'Trailing Stop (pips)'},
   ];
   try{ await fetch(`https://api.telegram.org/bot${TELEGRAM_TOKEN}/setMyCommands`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({commands})}); }catch(e){}
 }
@@ -199,7 +231,7 @@ setMyCommands();
 
 // STATUS TANPA HARGA XAUT - cuma settingan
 function statusText(){
-  return `Bybit: ${TRADE_MIN_RAW}\nOKX: ${TRADE_MIN_OKX_RAW}, ${OKX_AGG_SEC_RAW}s\nSinyal: ${sinyalPakaiText()}\nTotal: ${totalSignalsEver}\nChannel: ${TELEGRAM_CHANNEL_ID ? TELEGRAM_CHANNEL_ID+' ✅' : 'Belum di-set'}`;
+  return `Bybit: ${TRADE_MIN_RAW}\nOKX: ${TRADE_MIN_OKX_RAW}, ${OKX_AGG_SEC_RAW}s\nSinyal: ${sinyalPakaiText()}\n\nEA MT5:\nLot: ${LOT_RAW} | SL: ${SL_PIPS_RAW} | TP: ${TP_PIPS_RAW}\nBE: ${BE_ON?'ON ✅':'OFF ❌'} (Start: ${BE_START_RAW}, Stop: ${BE_STOP_RAW})\nTrailing: ${TRAILING_ON?'ON ✅':'OFF ❌'} (Start: ${TRAILING_START_RAW}, Stop: ${TRAILING_STOP_RAW})\n\nTotal: ${totalSignalsEver}\nChannel: ${TELEGRAM_CHANNEL_ID ? TELEGRAM_CHANNEL_ID+' ✅' : 'Belum di-set'}`;
 }
 
 // PANDUAN KETIK - ditampilin di /help + di tiap setting
@@ -217,9 +249,24 @@ async function handleTelegramCommand(chatId, textRaw){
   let text=String(textRaw||'').trim();
   if(!text) return;
   let isCommand = text.startsWith('/');
-  let m = text.match(/^\/?([a-z_]+)\s*(.*)$/i);
-  let cmd = m ? m[1].toLowerCase() : '';
-  let arg = m ? (m[2]||'').trim() : '';
+  // Support command dengan spasi seperti "/Set BE ON" atau "/BE Start 20"
+  let cleanText = text.replace(/^\/+/, '');
+  let cmd = '';
+  let arg = '';
+
+  if(isCommand){
+    let lower = cleanText.toLowerCase();
+    if(lower.startsWith('set be')){ cmd = 'setbe'; arg = cleanText.slice(6).trim(); }
+    else if(lower.startsWith('be start')){ cmd = 'bestart'; arg = cleanText.slice(8).trim(); }
+    else if(lower.startsWith('be stop')){ cmd = 'bestop'; arg = cleanText.slice(7).trim(); }
+    else if(lower.startsWith('trailing start')){ cmd = 'trailingstart'; arg = cleanText.slice(14).trim(); }
+    else if(lower.startsWith('trailing stop')){ cmd = 'trailingstop'; arg = cleanText.slice(13).trim(); }
+    else {
+      let m = cleanText.match(/^([a-z0-9_]+)\s*(.*)$/i);
+      cmd = m ? m[1].toLowerCase() : '';
+      arg = m ? (m[2]||'').trim() : '';
+    }
+  }
 
   let cv = convo[chatId];
   if(cv && isCommand){
@@ -261,11 +308,81 @@ async function handleTelegramCommand(chatId, textRaw){
       await sendTelegramTo(chatId,`✅ OKX: ${TRADE_MIN_OKX_RAW}, ${OKX_AGG_SEC_RAW}s`);
       return;
     }
+    if(cv.step==='LOT'){
+      let raw = text.split(/[\s,]+/)[0];
+      let v = parseNum(raw);
+      if(isNaN(v)||v<=0){ await sendTelegramTo(chatId,`Ketik angka lot, contoh: 0.01`); return; }
+      LOT_RAW = raw; CFG.lot = v; delete convo[chatId];
+      await sendTelegramTo(chatId,`✅ Lot EA: ${LOT_RAW}`);
+      return;
+    }
+    if(cv.step==='SL'){
+      let raw = text.split(/[\s,]+/)[0];
+      let v = parseNum(raw);
+      if(isNaN(v)||v<0){ await sendTelegramTo(chatId,`Ketik angka SL pips, contoh: 50`); return; }
+      SL_PIPS_RAW = raw; SL_PIPS = v; delete convo[chatId];
+      await sendTelegramTo(chatId,`✅ SL: ${SL_PIPS_RAW} pips`);
+      return;
+    }
+    if(cv.step==='TP'){
+      let raw = text.split(/[\s,]+/)[0];
+      let v = parseNum(raw);
+      if(isNaN(v)||v<0){ await sendTelegramTo(chatId,`Ketik angka TP pips, contoh: 50`); return; }
+      TP_PIPS_RAW = raw; TP_PIPS = v; delete convo[chatId];
+      await sendTelegramTo(chatId,`✅ TP: ${TP_PIPS_RAW} pips`);
+      return;
+    }
+    if(cv.step==='SETBE'){
+      let st = parseOnOff(text);
+      if(st===null){ await sendTelegramTo(chatId,`Ketik: ON atau OFF`); return; }
+      BE_ON = st; delete convo[chatId];
+      await sendTelegramTo(chatId,`✅ Set BE: ${BE_ON?'ON ✅':'OFF ❌'}`);
+      return;
+    }
+    if(cv.step==='BESTART'){
+      let raw = text.split(/[\s,]+/)[0];
+      let v = parseNum(raw);
+      if(isNaN(v)||v<=0){ await sendTelegramTo(chatId,`Ketik angka BE Start (pips), contoh: 20`); return; }
+      BE_START_RAW = raw; BE_START = v; delete convo[chatId];
+      await sendTelegramTo(chatId,`✅ BE Start: ${BE_START_RAW} pips`);
+      return;
+    }
+    if(cv.step==='BESTOP'){
+      let raw = text.split(/[\s,]+/)[0];
+      let v = parseNum(raw);
+      if(isNaN(v)||v<0){ await sendTelegramTo(chatId,`Ketik angka BE Stop (pips), contoh: 5`); return; }
+      BE_STOP_RAW = raw; BE_STOP = v; delete convo[chatId];
+      await sendTelegramTo(chatId,`✅ BE Stop: ${BE_STOP_RAW} pips`);
+      return;
+    }
+    if(cv.step==='TRAILING'){
+      let st = parseOnOff(text);
+      if(st===null){ await sendTelegramTo(chatId,`Ketik: ON atau OFF`); return; }
+      TRAILING_ON = st; delete convo[chatId];
+      await sendTelegramTo(chatId,`✅ Trailing: ${TRAILING_ON?'ON ✅':'OFF ❌'}`);
+      return;
+    }
+    if(cv.step==='TRAILINGSTART'){
+      let raw = text.split(/[\s,]+/)[0];
+      let v = parseNum(raw);
+      if(isNaN(v)||v<=0){ await sendTelegramTo(chatId,`Ketik angka Trailing Start (pips), contoh: 30`); return; }
+      TRAILING_START_RAW = raw; TRAILING_START = v; delete convo[chatId];
+      await sendTelegramTo(chatId,`✅ Trailing Start: ${TRAILING_START_RAW} pips`);
+      return;
+    }
+    if(cv.step==='TRAILINGSTOP'){
+      let raw = text.split(/[\s,]+/)[0];
+      let v = parseNum(raw);
+      if(isNaN(v)||v<=0){ await sendTelegramTo(chatId,`Ketik angka Trailing Stop (pips), contoh: 15`); return; }
+      TRAILING_STOP_RAW = raw; TRAILING_STOP = v; delete convo[chatId];
+      await sendTelegramTo(chatId,`✅ Trailing Stop: ${TRAILING_STOP_RAW} pips`);
+      return;
+    }
   }
 
   if(!isCommand) return;
   if(cmd==='start' || cmd==='status'){ await sendTelegramTo(chatId,statusText()); return; }
-  if(cmd==='help'){ await sendTelegramTo(chatId,`Command:\n/status\n/help\n/sinyalpakai -> ketik 1/2/3\n/settingbybit -> ketik angka\n/settingokx -> ketik Delta Agg\n\n${PANDUAN_KETIK}\nJam: WIB (Asia/Jakarta)`); return; }
+  if(cmd==='help'){ await sendTelegramTo(chatId,`Command:\n/status\n/help\n/sinyalpakai -> ketik 1/2/3\n/settingbybit -> ketik angka\n/settingokx -> ketik Delta Agg\n\nCommand EA MT5:\n/lot -> ketik lot (contoh 0.01)\n/sl -> ketik SL pips\n/tp -> ketik TP pips\n/setbe -> ON / OFF\n/bestart -> pips profit aktif BE\n/bestop -> pips lock profit BE\n/trailing -> ON / OFF\n/trailingstart -> pips profit aktif Trailing\n/trailingstop -> jarak SL Trailing (pips)\n\n${PANDUAN_KETIK}\nJam: WIB (Asia/Jakarta)`); return; }
   if(cmd==='sinyalpakai' || cmd==='sinyal'){
     convo[chatId]={step:'SINYALPAKAI'};
     await sendTelegramTo(chatId,`Sinyal: ${sinyalPakaiText()}\nKetik: 1=Bybit 2=OKX 3=Dua-duanya`);
@@ -281,6 +398,90 @@ async function handleTelegramCommand(chatId, textRaw){
     await sendTelegramTo(chatId,`OKX: ${TRADE_MIN_OKX_RAW}, ${OKX_AGG_SEC_RAW}s\nKetik: Delta Agg\nContoh: 50000 5\n\n${PANDUAN_KETIK}`);
     return;
   }
+
+  // COMMAND EA MT5 (Support langsung argumen e.g. "/lot 0.05" atau interaktif)
+  if(cmd==='lot'){
+    if(arg){
+      let raw = arg.split(/[\s,]+/)[0]; let v = parseNum(raw);
+      if(!isNaN(v) && v>0){ LOT_RAW = raw; CFG.lot = v; await sendTelegramTo(chatId,`✅ Lot EA: ${LOT_RAW}`); return; }
+    }
+    convo[chatId]={step:'LOT'};
+    await sendTelegramTo(chatId,`Lot sekarang: ${LOT_RAW}\nKetik Lot baru (contoh: 0.01):`);
+    return;
+  }
+  if(cmd==='sl'){
+    if(arg){
+      let raw = arg.split(/[\s,]+/)[0]; let v = parseNum(raw);
+      if(!isNaN(v) && v>=0){ SL_PIPS_RAW = raw; SL_PIPS = v; await sendTelegramTo(chatId,`✅ SL: ${SL_PIPS_RAW} pips`); return; }
+    }
+    convo[chatId]={step:'SL'};
+    await sendTelegramTo(chatId,`SL sekarang: ${SL_PIPS_RAW} pips\nKetik SL baru (pips):`);
+    return;
+  }
+  if(cmd==='tp'){
+    if(arg){
+      let raw = arg.split(/[\s,]+/)[0]; let v = parseNum(raw);
+      if(!isNaN(v) && v>=0){ TP_PIPS_RAW = raw; TP_PIPS = v; await sendTelegramTo(chatId,`✅ TP: ${TP_PIPS_RAW} pips`); return; }
+    }
+    convo[chatId]={step:'TP'};
+    await sendTelegramTo(chatId,`TP sekarang: ${TP_PIPS_RAW} pips\nKetik TP baru (pips):`);
+    return;
+  }
+  if(cmd==='setbe'){
+    if(arg){
+      let st = parseOnOff(arg);
+      if(st!==null){ BE_ON = st; await sendTelegramTo(chatId,`✅ Set BE: ${BE_ON?'ON ✅':'OFF ❌'}`); return; }
+    }
+    convo[chatId]={step:'SETBE'};
+    await sendTelegramTo(chatId,`Set BE sekarang: ${BE_ON?'ON ✅':'OFF ❌'}\nKetik ON atau OFF:`);
+    return;
+  }
+  if(cmd==='bestart'){
+    if(arg){
+      let raw = arg.split(/[\s,]+/)[0]; let v = parseNum(raw);
+      if(!isNaN(v) && v>0){ BE_START_RAW = raw; BE_START = v; await sendTelegramTo(chatId,`✅ BE Start: ${BE_START_RAW} pips`); return; }
+    }
+    convo[chatId]={step:'BESTART'};
+    await sendTelegramTo(chatId,`BE Start sekarang: ${BE_START_RAW} pips\nKetik BE Start baru (pips):`);
+    return;
+  }
+  if(cmd==='bestop'){
+    if(arg){
+      let raw = arg.split(/[\s,]+/)[0]; let v = parseNum(raw);
+      if(!isNaN(v) && v>=0){ BE_STOP_RAW = raw; BE_STOP = v; await sendTelegramTo(chatId,`✅ BE Stop: ${BE_STOP_RAW} pips`); return; }
+    }
+    convo[chatId]={step:'BESTOP'};
+    await sendTelegramTo(chatId,`BE Stop sekarang: ${BE_STOP_RAW} pips\nKetik BE Stop / Lock Profit baru (pips):`);
+    return;
+  }
+  if(cmd==='trailing'){
+    if(arg){
+      let st = parseOnOff(arg);
+      if(st!==null){ TRAILING_ON = st; await sendTelegramTo(chatId,`✅ Trailing: ${TRAILING_ON?'ON ✅':'OFF ❌'}`); return; }
+    }
+    convo[chatId]={step:'TRAILING'};
+    await sendTelegramTo(chatId,`Trailing sekarang: ${TRAILING_ON?'ON ✅':'OFF ❌'}\nKetik ON atau OFF:`);
+    return;
+  }
+  if(cmd==='trailingstart'){
+    if(arg){
+      let raw = arg.split(/[\s,]+/)[0]; let v = parseNum(raw);
+      if(!isNaN(v) && v>0){ TRAILING_START_RAW = raw; TRAILING_START = v; await sendTelegramTo(chatId,`✅ Trailing Start: ${TRAILING_START_RAW} pips`); return; }
+    }
+    convo[chatId]={step:'TRAILINGSTART'};
+    await sendTelegramTo(chatId,`Trailing Start sekarang: ${TRAILING_START_RAW} pips\nKetik Trailing Start baru (pips):`);
+    return;
+  }
+  if(cmd==='trailingstop'){
+    if(arg){
+      let raw = arg.split(/[\s,]+/)[0]; let v = parseNum(raw);
+      if(!isNaN(v) && v>0){ TRAILING_STOP_RAW = raw; TRAILING_STOP = v; await sendTelegramTo(chatId,`✅ Trailing Stop: ${TRAILING_STOP_RAW} pips`); return; }
+    }
+    convo[chatId]={step:'TRAILINGSTOP'};
+    await sendTelegramTo(chatId,`Trailing Stop sekarang: ${TRAILING_STOP_RAW} pips\nKetik Trailing Stop baru (pips):`);
+    return;
+  }
+
   if(cmd==='rekap'){
     if(signalHistory.length < 10){ await sendTelegramTo(chatId,`Belum cukup, baru ${signalHistory.length}. Minimal 10.`); return; }
     await sendTelegramTo(chatId,`Bikin rekap... dikirim ke Channel.`);
@@ -290,7 +491,7 @@ async function handleTelegramCommand(chatId, textRaw){
     await sendTelegramTo(chatId,`✅ Rekap udah dikirim ke Channel.`);
     return;
   }
-  await sendTelegramTo(chatId,`Command gak aktif.\n/status\n/help\n/sinyalpakai\n/settingbybit\n/settingokx\n\n${PANDUAN_KETIK}`);
+  await sendTelegramTo(chatId,`Command gak aktif.\n/status\n/help\n/sinyalpakai\n/settingbybit\n/settingokx\n/lot /sl /tp /setbe /bestart /bestop /trailing /trailingstart /trailingstop\n\n${PANDUAN_KETIK}`);
 }
 
 app.post('/webhook', async (req,res)=>{
@@ -499,13 +700,37 @@ app.get('/api/signal', (req,res)=>{
     history_sinyal: signalHistory,
     wallsFar,
     okx_agg: { buy: okxAgg.buy, sell: okxAgg.sell, delta: okxAgg.buy-okxAgg.sell, count: okxAgg.count, window_sec: OKX_AGG_SEC, threshold: TRADE_MIN_OKX },
-    config: { trade_min: TRADE_MIN, trade_min_raw: TRADE_MIN_RAW, trade_min_okx: TRADE_MIN_OKX, trade_min_okx_raw: TRADE_MIN_OKX_RAW, okx_agg_sec: OKX_AGG_SEC, okx_agg_sec_raw: OKX_AGG_SEC_RAW, sl_pips: SL_PIPS, tp_pips: TP_PIPS, lot: CFG.lot, simbol: CFG.simbol, isCent: CFG.isCent, mt5_connected: MT5.connected, mt5_price: MT5.lastPrice||0, market: 'FUTURES PERP', total_signals_ever: totalSignalsEver, recap_every: RECAP_EVERY, signal_bybit_on: SIGNAL_BYBIT_ON, signal_okx_on: SIGNAL_OKX_ON, channel_id: TELEGRAM_CHANNEL_ID ? 'SET' : '', timezone: 'Asia/Jakarta WIB' },
+    config: {
+      trade_min: TRADE_MIN, trade_min_raw: TRADE_MIN_RAW,
+      trade_min_okx: TRADE_MIN_OKX, trade_min_okx_raw: TRADE_MIN_OKX_RAW,
+      okx_agg_sec: OKX_AGG_SEC, okx_agg_sec_raw: OKX_AGG_SEC_RAW,
+      sl_pips: SL_PIPS, sl_pips_raw: SL_PIPS_RAW,
+      tp_pips: TP_PIPS, tp_pips_raw: TP_PIPS_RAW,
+      lot: CFG.lot, lot_raw: LOT_RAW,
+      be_on: BE_ON, be_start: BE_START, be_start_raw: BE_START_RAW, be_stop: BE_STOP, be_stop_raw: BE_STOP_RAW,
+      trailing_on: TRAILING_ON, trailing_start: TRAILING_START, trailing_start_raw: TRAILING_START_RAW, trailing_stop: TRAILING_STOP, trailing_stop_raw: TRAILING_STOP_RAW,
+      simbol: CFG.simbol, isCent: CFG.isCent,
+      mt5_connected: MT5.connected, mt5_price: MT5.lastPrice||0,
+      market: 'FUTURES PERP', total_signals_ever: totalSignalsEver, recap_every: RECAP_EVERY,
+      signal_bybit_on: SIGNAL_BYBIT_ON, signal_okx_on: SIGNAL_OKX_ON,
+      channel_id: TELEGRAM_CHANNEL_ID ? 'SET' : '', timezone: 'Asia/Jakarta WIB'
+    },
     harga: { xaut: xautPrice, mt5: MT5.lastPrice||0, source: 'Recent Trade FUTURES Bybit PERP + OKX XAU SWAP Delta' },
     exchanges: { bybit_trade: wsTradeBybitOk?'WS-OK':'WS-OFF', okx_trade: wsTradeOkxOk?'WS-OK':'WS-OFF' },
     uptimeStart, uptime_menit: Math.floor((Date.now()-uptimeStart)/60000), last_update: lastUpdate, last_update_wib: lastUpdate ? fmtWIB(lastUpdate)+' WIB' : '-',
   });
 });
-app.get('/api/config', (req,res)=>{ res.json({ trade_min: TRADE_MIN, trade_min_raw: TRADE_MIN_RAW, trade_min_okx: TRADE_MIN_OKX, trade_min_okx_raw: TRADE_MIN_OKX_RAW, okx_agg_sec: OKX_AGG_SEC, okx_agg_sec_raw: OKX_AGG_SEC_RAW, sl_pips: SL_PIPS, tp_pips: TP_PIPS, lot: CFG.lot, simbol: CFG.simbol, signal_bybit_on: SIGNAL_BYBIT_ON, signal_okx_on: SIGNAL_OKX_ON }); });
+app.get('/api/config', (req,res)=>{
+  res.json({
+    trade_min: TRADE_MIN, trade_min_raw: TRADE_MIN_RAW,
+    trade_min_okx: TRADE_MIN_OKX, trade_min_okx_raw: TRADE_MIN_OKX_RAW,
+    okx_agg_sec: OKX_AGG_SEC, okx_agg_sec_raw: OKX_AGG_SEC_RAW,
+    sl_pips: SL_PIPS, tp_pips: TP_PIPS, lot: CFG.lot,
+    be_on: BE_ON, be_start: BE_START, be_stop: BE_STOP,
+    trailing_on: TRAILING_ON, trailing_start: TRAILING_START, trailing_stop: TRAILING_STOP,
+    simbol: CFG.simbol, signal_bybit_on: SIGNAL_BYBIT_ON, signal_okx_on: SIGNAL_OKX_ON
+  });
+});
 app.post('/api/mt5/price', (req,res)=>{
   try{
     let b=req.body||{};
