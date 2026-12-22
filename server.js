@@ -1,4 +1,4 @@
-// ABEL BOT - REVISI (EXCHANGE ONLY + REKAP HARIAN 00:00 WIB)
+// ABEL BOT - REVISI (EXCHANGE ONLY + REKAP HARIAN 00:00 WIB + SIGNAL QUEUE)
 // Command: /status /help /sinyalpakai /settingbybit /settingokx /rekap
 // JAM: SEMUA WIB (Asia/Jakarta) - dipaksa, gak ngikut jam server Render (UTC)
 // Panduan: titik = koma desimal. 3.000 = 3, 3000 = 3000. 50.000 = 50, 50000 = 50000
@@ -58,6 +58,7 @@ try{ WSClient = require('ws'); }catch(e){ console.log('ws belum install'); }
 let recentTradesBybit = [];
 let recentTradesOkx = [];
 let signalHistory = [];
+let signalQueue = [];
 let activeSignal = null;
 let xautPrice = 0;
 let wallsFar = [];
@@ -379,6 +380,8 @@ async function emitSignal(signal, price, size, source, extra){
   let trade_min_raw_used = source==='BYBIT PERP' ? TRADE_MIN_RAW : TRADE_MIN_OKX_RAW;
   let trade_min_used = source==='BYBIT PERP' ? TRADE_MIN : TRADE_MIN_OKX;
   activeSignal = { setup_id: setupId, signal, price, size, source, time: now, time_str: fmtWIB(now), sl, tp, sl_pips: SL_PIPS, tp_pips: TP_PIPS, trade_min_used, trade_min_raw: trade_min_raw_used, ...extra };
+  signalQueue.unshift(activeSignal);
+  if(signalQueue.length>20) signalQueue = signalQueue.slice(0,20);
   let hist = { ...activeSignal, created_at: now };
   signalHistory.unshift(hist);
   if(signalHistory.length>400) signalHistory=signalHistory.slice(0,400);
@@ -527,6 +530,7 @@ app.get('/api/signal', (req,res)=>{
   res.json({
     signal: activeSignal ? activeSignal.signal+' - AKTIF' : 'WAIT',
     active_signal: activeSignal,
+    signal_queue: signalQueue,
     setup_id: activeSignal ? activeSignal.setup_id : '',
     recent_bybit: recentTradesBybit,
     recent_okx: recentTradesOkx,
