@@ -57,7 +57,7 @@
   <div class="card-head"><h2>🎯 1. Sinyal Aktif</h2><span id="setupId">-</span></div>
   <div class="signal WAIT" id="signalVal">WAIT</div>
   <div id="activeDetail" style="font-size:14px;line-height:1.6">Belum ada trade gede yang lolos filter.</div>
-  <div style="margin-top:10px;font-size:13px;color:#94a3b8">Size Bybit: <b id="configTrade" style="color:#facc15">3.000 XAUT</b> • Size OKX Delta: <b id="configTradeOkx" style="color:#facc15">50000.000 XAU</b> • Agg: <b id="configAgg" style="color:#facc15">5s</b> • Sinyal: <b id="configSinyal" style="color:#facc15">Bybit ON | OKX ON</b> • FUTURES PERP • Layering ON • Tanpa cooldown</div>
+  <div style="margin-top:10px;font-size:13px;color:#94a3b8">Size Bybit: <b id="configTrade" style="color:#facc15">10.000 XAUT</b> • Size OKX Delta: <b id="configTradeOkx" style="color:#facc15">50000.000 XAU</b> • Agg: <b id="configAgg" style="color:#facc15">5s</b> • Sinyal: <b id="configSinyal" style="color:#facc15">Bybit ON | OKX OFF</b> • FUTURES PERP • Layering ON • Tanpa cooldown</div>
   <div class="harga-box"><div class="label">Harga XAUT FUTURES (Recent Trade)</div><div class="val" id="hargaXaut">-</div><div class="label" id="hargaMT5Sub">MT5 -</div></div>
   <div class="agg-box" id="aggBox">OKX Delta 5s: lagi ngumpulin...</div>
 </div>
@@ -83,7 +83,7 @@
       <div style="font-size:11px;color:#64748b;margin-top:6px">OKX itu institusi. 1.000 aja udah $3.6jt. Filter sinyal OKX sekarang 50.000 = $181jt.</div>
     </div>
   </div>
-  <div class="guide-note">💡 Cara baca cepat:<br>• Bybit <b>0.100 = receh</b>, <b>1.000 = udah lumayan</b>, <b>3.000 = filter sinyal</b><br>• OKX <b>1.000 = $3.6jt</b>, <b>100.000 = $363jt</b>, <b>5000.000 = $18.1jt</b><br>• Kalo Delta OKX 50.000 = <b id="guideDelta50k">-</b>, itu baru sinyal.</div>
+  <div class="guide-note">💡 Cara baca cepat:<br>• Bybit <b>0.100 = receh</b>, <b>1.000 = udah lumayan</b>, <b>10.000 = filter sinyal</b><br>• OKX <b>1.000 = $3.6jt</b>, <b>100.000 = $363jt</b>, <b>5000.000 = $18.1jt</b><br>• Kalo Delta OKX 50.000 = <b id="guideDelta50k">-</b>, itu baru sinyal.</div>
 </div>
 <div class="card">
   <div class="card-head"><h2>📜 3. History Sinyal</h2><span id="historyCount" style="font-size:11px;color:#94a3b8">0 sinyal</span></div>
@@ -105,12 +105,10 @@
     <div>Size OKX Delta: <b id="dashTradeOkx">-</b></div>
     <div>Agregasi OKX: <b id="dashAgg">-</b></div>
     <div>Sinyal Pakai: <b id="dashSinyal">-</b></div>
-    <div>Setting EA MT5: <b id="dashEaCfg" style="color:#facc15">-</b></div>
-    <div>BE / Trailing: <b id="dashEaBeTrail" style="color:#38bdf8">-</b></div>
     <div>XAUT: <b id="dashXaut">-</b></div>
     <div>MT5: <b id="dashMt5">-</b></div>
     <div>Status WS: <b id="dashWs">-</b></div>
-    <div>Rekap PDF: <b>Per 100 sinyal -> Channel</b></div>
+    <div>Rekap PDF: <b>Harian 00:00 WIB (07:00 - 00:00 WIB) -> Channel</b></div>
   </div>
   <div class="btn-center">
     <button class="btn-dark" onclick="testTelegram()">Tes Telegram</button>
@@ -134,10 +132,10 @@ function renderGuide(price){
     {size:0.1, label:'Receh, retail kecil'},
     {size:0.5, label:'Retail biasa'},
     {size:1.0, label:'Udah lumayan di Bybit'},
-    {size:3.0, label:'Filter sinyal Bybit'},
+    {size:10.0, label:'Filter sinyal Bybit'},
   ];
   document.getElementById('guideBybit').innerHTML = bybitRows.map(r=>{
-    return `<tr class="${r.size===3?'highlight':''}"><td><b>${r.size.toFixed(3)}</b></td><td><b>${fmtUSD(r.size*price)}</b></td><td>${r.label}</td></tr>`;
+    return `<tr class="${r.size===10?'highlight':''}"><td><b>${r.size.toFixed(3)}</b></td><td><b>${fmtUSD(r.size*price)}</b></td><td>${r.label}</td></tr>`;
   }).join('');
   let okxRows = [
     {size:1, label:'Kecil di OKX'},
@@ -168,7 +166,7 @@ async function load(){
   try{
     const r=await fetch(API_URL+'?t='+Date.now(),{cache:'no-store'});
     const d=JSON.parse(await r.text());
-    const cfg=d.config||{}; const tradeMin=cfg.trade_min ?? 3; const tradeMinOkx=cfg.trade_min_okx ?? 50000; const aggSec=cfg.okx_agg_sec ?? 5;
+    const cfg=d.config||{}; const tradeMin=cfg.trade_min ?? 10; const tradeMinOkx=cfg.trade_min_okx ?? 50000; const aggSec=cfg.okx_agg_sec ?? 5;
     const price=d.harga?.xaut || 0; const mt5Price=d.harga?.mt5 || 0;
     let sinyalTxt = `Bybit ${cfg.signal_bybit_on?'ON':'OFF'} | OKX ${cfg.signal_okx_on?'ON':'OFF'}`;
     document.getElementById('configTrade').innerText=tradeMin.toFixed(3)+' XAUT';
@@ -179,8 +177,6 @@ async function load(){
     document.getElementById('dashTradeOkx').innerText=tradeMinOkx.toFixed(3)+' XAU (Delta)';
     document.getElementById('dashAgg').innerText=aggSec+'s';
     document.getElementById('dashSinyal').innerText=sinyalTxt;
-    document.getElementById('dashEaCfg').innerText=`Lot ${cfg.lot_raw||cfg.lot||0.01} • SL ${cfg.sl_pips_raw||cfg.sl_pips||50} pips • TP ${cfg.tp_pips_raw||cfg.tp_pips||50} pips`;
-    document.getElementById('dashEaBeTrail').innerText=`BE ${cfg.be_on?'ON':'OFF'} (${cfg.be_start_raw||cfg.be_start||20}/${cfg.be_stop_raw||cfg.be_stop||5}) • Trail ${cfg.trailing_on?'ON':'OFF'} (${cfg.trailing_start_raw||cfg.trailing_start||30}/${cfg.trailing_stop_raw||cfg.trailing_stop||15})`;
     document.getElementById('dashXaut').innerText=price?'$'+price.toFixed(2):'-';
     document.getElementById('dashMt5').innerText=mt5Price?'$'+mt5Price.toFixed(2)+' (RDP)':'Belum nyambung - RDP belum jalan';
     document.getElementById('dashWs').innerText=(d.exchanges?.bybit_trade||'-')+' / '+(d.exchanges?.okx_trade||'-');
@@ -224,3 +220,4 @@ if('serviceWorker' in navigator){ window.addEventListener('load',()=>{ navigator
 </script>
 </body>
 </html>
+```[cite: 1, 2, 4, 7]
