@@ -493,4 +493,145 @@ function connectBybitTrade(){
           wsLastTradeBybit=Date.now();
           j.data.forEach(d=>{
             let side = (d.S==='Buy') ? 'BUY' : 'SELL';
-            handleTradeBybit(parseFloat(d.p), parseFloat(d.v), side
+            handleTradeBybit(parseFloat(d.p), parseFloat(d.v), side, d.i, parseInt(d.T));
+          });
+        }
+      }catch(e){}
+    });
+    wsBybitTrade.on('close',()=>{ wsTradeBybitOk=false; setTimeout(connectBybitTrade,3000); });
+    wsBybitTrade.on('error',(e)=>{ console.log('Bybit ERROR',e.message); });
+  }catch(e){ setTimeout(connectBybitTrade,3000); }
+}
+let wsOkxTrade=null;
+function connectOkxTrade(){
+  if(!WSClient) return;
+  if(wsOkxTrade){ try{ wsOkxTrade.removeAllListeners(); wsOkxTrade.terminate(); }catch(e){} }
+  try{
+    wsOkxTrade=new WSClient('wss://ws.okx.com:8443/ws/v5/public');
+    wsOkxTrade.on('open',()=>{
+      wsTradeOkxOk=true;
+      wsOkxTrade.send(JSON.stringify({op:'subscribe',args:[{channel:'trades',instId:'XAU-USDT-SWAP'}]}));
+      setInterval(()=>{ try{ if(wsOkxTrade&&wsOkxTrade.readyState===1) wsOkxTrade.send('ping'); }catch(e){} },25000);
+    });
+    wsOkxTrade.on('message',(data)=>{
+      try{
+        let txt=data.toString();
+        if(txt==='pong') return;
+        let j=JSON.parse(txt);
+        if(j.data && j.data[0] && j.arg && j.arg.channel==='trades'){
+          wsLastTradeOkx=Date.now();
+          j.data.forEach(d=>{
+            let side = (d.side==='buy') ? 'BUY' : 'SELL';
+            handleTradeOkx(parseFloat(d.px), parseFloat(d.sz), side, d.tradeId, parseInt(d.ts));
+          });
+        }
+      }catch(e){}
+    });
+    wsOkxTrade.on('close',()=>{ wsTradeOkxOk=false; setTimeout(connectOkxTrade,3000); });
+    wsOkxTrade.on('error',(e)=>{ console.log('OKX ERROR',e.message); });
+  }catch(e){ setTimeout(connectOkxTrade,3000); }
+}
+connectBybitTrade();
+connectOkxTrade();
+
+async function fetchOne(url){ try{ let r=await fetch(url,{headers:{'User-Agent':'Mozilla/5.0'}}); if(!r.ok) return null; return await r.json(); }catch(e){ return null; } }
+async function fetchFarWalls(){
+  try{
+    let allBids=[], allAsks=[];
+    let bybit = await fetchOne('https://api.bytick.com/v5/market/orderbook?category=linear&symbol=XAUTUSDT&limit=200');
+    if(!bybit||!bybit.result||!bybit.result.b) bybit = await fetchOne('https://api.bybit.com/v5/market/orderbook?category=linear&symbol=XAUTUSDT&limit=200');
+    if(bybit&&bybit.result&&bybit.result.b){
+      bybit.result.b.forEach(([p,s])=> allBids.push({price:parseFloat(p),size:parseFloat(s),source:'BYBIT PERP'}));
+      bybit.result.a.forEach(([p,s])=> allAsks.push({price:parseFloat(p),size:parseFloat(s),source:'BYBIT PERP'}));
+    }
+    let okx = await fetchOne('https://www.okx.com/api/v5/market/books?instId=XAU-USDT-SWAP&sz=200');
+    if(okx&&okx.data&&okx.data[0]){
+      okx.data[0].bids.forEach(([p,s])=> allBids.push({price:parseFloat(p),size:parseFloat(s),source:'OKX XAU SWAP'}));
+      okx.data[0].asks.forEach(([p,s])=> allAsks.push({price:parseFloat(p),size:parseFloat(s),source:'OKX XAU SWAP'}));
+    }
+    function topFar(list, side){
+      let bySrc={};
+      list.forEach(o=>{ if(!bySrc[o.source]) bySrc[o.source]=[]; bySrc[o.source].push(o); });
+      let out=[];
+      for(let src of Object.keys(bySrc)){
+        let sorted=[...bySrc[src]].sort((a,b)=>b.size-a.size).slice(0,3);
+        sorted.forEach(o=> out.push({side, price:o.price, size:o.size, sources:src, age_menit:0}));
+      }
+      return out;
+    }
+    wallsFar = [...topFar(allBids,'BID'), ...topFar(allAsks,'ASK')];
+  }catch(e){}
+}
+fetchFarWalls();
+setInterval(fetchFarWalls, 60000);
+
+app.get('/', (req,res)=> res.send('ABEL BOT OK - /api/signal - Bybit '+TRADE_MIN_RAW+' OKX '+TRADE_MIN_OKX_RAW+' Agg '+OKX_AGG_SEC_RAW+'s - Mode '+SIGNAL_MODE+' - WIB'));
+app.get('/api/signal', (req,res)=>{
+  res.set('Cache-Control','no-store');
+  res.json({
+    signal: activeSignal ? activeSignal.signal+' - AKTIF' : 'WAIT',
+    active_signal: activeSignal,
+    signal_queue: signalQueue,
+    setup_id: activeSignal ? activeSignal.setup_id : '',
+    recent_bybit: recentTradesBybit,
+    recent_okx: recentTradesOkx,
+    recent_trades: [...recentTradesBybit, ...recentTradesOkx].sort((a,b)=>b.time-a.time).slice(0,50),
+    history: signalHistory,
+    history_sinyal: signalHistory,
+    wallsFar,
+    okx_agg: { buy: okxAgg.buy, sell: okxAgg.sell, delta: okxAgg.buy-okxAgg.sell, count: okxAgg.count, window_sec: OKX_AGG_SEC, threshold: TRADE_MIN_OKX },
+    config: {
+      trade_min: TRADE_MIN, trade_min_raw: TRADE_MIN_RAW,
+      trade_min_okx: TRADE_MIN_OKX, trade_min_okx_raw: TRADE_MIN_OKX_RAW,
+      okx_agg_sec: OKX_AGG_SEC, okx_agg_sec_raw: OKX_AGG_SEC_RAW,
+      sl_pips: SL_PIPS, sl_pips_raw: SL_PIPS_RAW,
+      tp_pips: TP_PIPS, tp_pips_raw: TP_PIPS_RAW,
+      lot: CFG.lot, lot_raw: LOT_RAW,
+      be_on: BE_ON, be_start: BE_START, be_start_raw: BE_START_RAW, be_stop: BE_STOP, be_stop_raw: BE_STOP_RAW,
+      trailing_on: TRAILING_ON, trailing_start: TRAILING_START, trailing_start_raw: TRAILING_START_RAW, trailing_stop: TRAILING_STOP, trailing_stop_raw: TRAILING_STOP_RAW,
+      simbol: CFG.simbol, isCent: CFG.isCent,
+      mt5_connected: MT5.connected, mt5_price: MT5.lastPrice||0,
+      market: 'FUTURES PERP', total_signals_ever: totalSignalsEver, recap_every: RECAP_EVERY,
+      signal_bybit_on: SIGNAL_BYBIT_ON, signal_okx_on: SIGNAL_OKX_ON,
+      signal_mode: SIGNAL_MODE,
+      channel_id: TELEGRAM_CHANNEL_ID ? 'SET' : '', timezone: 'Asia/Jakarta WIB'
+    },
+    harga: { xaut: xautPrice, mt5: MT5.lastPrice||0, source: 'Recent Trade FUTURES Bybit PERP + OKX XAU SWAP Delta' },
+    exchanges: { bybit_trade: wsTradeBybitOk?'WS-OK':'WS-OFF', okx_trade: wsTradeOkxOk?'WS-OK':'WS-OFF' },
+    uptimeStart, uptime_menit: Math.floor((Date.now()-uptimeStart)/60000), last_update: lastUpdate, last_update_wib: lastUpdate ? fmtWIB(lastUpdate)+' WIB' : '-',
+  });
+});
+app.get('/api/config', (req,res)=>{
+  res.json({
+    trade_min: TRADE_MIN, trade_min_raw: TRADE_MIN_RAW,
+    trade_min_okx: TRADE_MIN_OKX, trade_min_okx_raw: TRADE_MIN_OKX_RAW,
+    okx_agg_sec: OKX_AGG_SEC, okx_agg_sec_raw: OKX_AGG_SEC_RAW,
+    sl_pips: SL_PIPS, tp_pips: TP_PIPS, lot: CFG.lot,
+    be_on: BE_ON, be_start: BE_START, be_stop: BE_STOP,
+    trailing_on: TRAILING_ON, trailing_start: TRAILING_START, trailing_stop: TRAILING_STOP,
+    simbol: CFG.simbol, signal_bybit_on: SIGNAL_BYBIT_ON, signal_okx_on: SIGNAL_OKX_ON,
+    signal_mode: SIGNAL_MODE
+  });
+});
+app.post('/api/mt5/price', (req,res)=>{
+  try{
+    let b=req.body||{};
+    let bid=parseFloat(b.bid||b.price||0); let ask=parseFloat(b.ask||b.price||0);
+    let mid=(bid&&ask)?(bid+ask)/2:(bid||ask||0);
+    if(mid>0){ MT5.lastPrice=mid; MT5.lastBid=bid||mid; MT5.lastAsk=ask||mid; if(b.balance!=null) MT5.balance=parseFloat(b.balance)||0; if(b.equity!=null) MT5.equity=parseFloat(b.equity)||0; if(b.positions!=null) MT5.positions=parseInt(b.positions)||0; MT5.connected=true; MT5.lastSeen=Date.now(); }
+    res.json({ok:true, mt5_price: MT5.lastPrice, connected: MT5.connected});
+  }catch(e){ res.json({ok:false,error:e.message}); }
+});
+app.get('/api/mt5/price', (req,res)=>{ res.json({ok:true, connected: MT5.connected, price: MT5.lastPrice, bid: MT5.lastBid, ask: MT5.lastAsk, balance: MT5.balance, equity: MT5.equity, positions: MT5.positions, last_seen: MT5.lastSeen, last_seen_wib: MT5.lastSeen ? fmtWIB(MT5.lastSeen)+' WIB' : '-'}); });
+app.get('/api/history', (req,res)=>{ res.json({ history: signalHistory, total: signalHistory.length, total_ever: totalSignalsEver, uptimeStart }); });
+app.get('/api/test-telegram', async (req,res)=>{
+  let sid=generateSetupId();
+  let price=3634.31; let sl=price-(SL_PIPS/10); let tp=price+(TP_PIPS/10);
+  await sendTelegram(`🎯 BUY NOW - Setup ${sid}\n\nENTRY: $${price.toFixed(2)} (NOW)\nSL: $${sl.toFixed(2)} (-${SL_PIPS} PIPS)\nTP: $${tp.toFixed(2)} (+${TP_PIPS} PIPS)\n\nSESUAIKAN RISK💰\nHOLD JIKA MAMPU🔥`);
+  res.json({ok:true, setup_id:sid});
+});
+app.get('/api/test-rekap', async (req,res)=>{
+  await sendDailyRecapAtMidnight(Date.now());
+  res.json({ok:true, to_channel: !!TELEGRAM_CHANNEL_ID});
+});
+app.listen(PORT, ()=> console.log('ABEL BOT jalan di port '+PORT+' - Bybit '+TRADE_MIN_RAW+' OKX '+TRADE_MIN_OKX_RAW+' Agg '+OKX_AGG_SEC_RAW+'s - Mode '+SIGNAL_MODE+' - WIB'));
