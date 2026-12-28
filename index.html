@@ -57,7 +57,7 @@
   <div class="card-head"><h2>🎯 1. Sinyal Aktif</h2><span id="setupId">-</span></div>
   <div class="signal WAIT" id="signalVal">WAIT</div>
   <div id="activeDetail" style="font-size:14px;line-height:1.6">Belum ada trade gede yang lolos filter.</div>
-  <div style="margin-top:10px;font-size:13px;color:#94a3b8">Size Bybit: <b id="configTrade" style="color:#facc15">10.000 XAUT</b> • Size OKX Delta: <b id="configTradeOkx" style="color:#facc15">50000.000 XAU</b> • Agg: <b id="configAgg" style="color:#facc15">5s</b> • Sinyal: <b id="configSinyal" style="color:#facc15">Bybit ON | OKX OFF</b> • FUTURES PERP • Layering ON • Tanpa cooldown</div>
+  <div style="margin-top:10px;font-size:13px;color:#94a3b8">Size Bybit: <b id="configTrade" style="color:#facc15">10.000 XAUT</b> • Size OKX Delta: <b id="configTradeOkx" style="color:#facc15">50000.000 XAU</b> • Agg: <b id="configAgg" style="color:#facc15">5s</b> • Sinyal: <b id="configSinyal" style="color:#facc15">Bybit ON | OKX OFF</b> • Mode: <b id="configMode" style="color:#facc15">REVERSAL</b> • FUTURES PERP • Layering ON • Tanpa cooldown</div>
   <div class="harga-box"><div class="label">Harga XAUT FUTURES (Recent Trade)</div><div class="val" id="hargaXaut">-</div><div class="label" id="hargaMT5Sub">MT5 -</div></div>
   <div class="agg-box" id="aggBox">OKX Delta 5s: lagi ngumpulin...</div>
 </div>
@@ -105,6 +105,7 @@
     <div>Size OKX Delta: <b id="dashTradeOkx">-</b></div>
     <div>Agregasi OKX: <b id="dashAgg">-</b></div>
     <div>Sinyal Pakai: <b id="dashSinyal">-</b></div>
+    <div>Mode Sinyal: <b id="dashMode">-</b></div>
     <div>XAUT: <b id="dashXaut">-</b></div>
     <div>MT5: <b id="dashMt5">-</b></div>
     <div>Status WS: <b id="dashWs">-</b></div>
@@ -122,8 +123,11 @@
 const API_URL = 'https://abelbot.onrender.com/api/signal';
 const BASE_URL = API_URL.replace('/api/signal','');
 let isLoading = false;
+function fmtMode(mode){
+  return String(mode || 'reversal').toLowerCase() === 'neutral' ? 'NETRAL' : 'REVERSAL';
+}
 async function testTelegram(){ try{ const r=await fetch(BASE_URL+'/api/test-telegram?t='+Date.now(),{cache:'no-store'}); const j=JSON.parse(await r.text()); alert('Telegram terkirim! Setup '+j.setup_id+' (ke Pribadi + Channel)'); load(); }catch(e){ alert('Gagal: '+e.message); } }
-async function testWs(){ try{ const r=await fetch(API_URL+'?t='+Date.now(),{cache:'no-store'}); const d=JSON.parse(await r.text()); alert('WS FUTURES\nBybit PERP: '+d.exchanges.bybit_trade+'\nOKX XAU SWAP: '+d.exchanges.okx_trade+'\nXAUT: $'+(d.harga?.xaut||0)); }catch(e){ alert('Gagal: '+e.message); } }
+async function testWs(){ try{ const r=await fetch(API_URL+'?t='+Date.now(),{cache:'no-store'}); const d=JSON.parse(await r.text()); alert('WS FUTURES\nBybit PERP: '+d.exchanges.bybit_trade+'\nOKX XAU SWAP: '+d.exchanges.okx_trade+'\nMode: '+fmtMode(d.config?.signal_mode)+'\nXAUT: $'+(d.harga?.xaut||0)); }catch(e){ alert('Gagal: '+e.message); } }
 async function unlock(){ alert('Unlock gak kepake - Sinyal tanpa batas, layering ON.'); }
 function fmtUSD(v){ return '$' + Math.round(v).toLocaleString('en-US'); }
 function renderGuide(price){
@@ -168,15 +172,18 @@ async function load(){
     const d=JSON.parse(await r.text());
     const cfg=d.config||{}; const tradeMin=cfg.trade_min ?? 10; const tradeMinOkx=cfg.trade_min_okx ?? 50000; const aggSec=cfg.okx_agg_sec ?? 5;
     const price=d.harga?.xaut || 0; const mt5Price=d.harga?.mt5 || 0;
+    const modeLabel = fmtMode(cfg.signal_mode);
     let sinyalTxt = `Bybit ${cfg.signal_bybit_on?'ON':'OFF'} | OKX ${cfg.signal_okx_on?'ON':'OFF'}`;
     document.getElementById('configTrade').innerText=tradeMin.toFixed(3)+' XAUT';
     document.getElementById('configTradeOkx').innerText=tradeMinOkx.toFixed(3)+' XAU';
     document.getElementById('configAgg').innerText=aggSec+'s';
     document.getElementById('configSinyal').innerText=sinyalTxt;
+    document.getElementById('configMode').innerText=modeLabel;
     document.getElementById('dashTrade').innerText=tradeMin.toFixed(3)+' XAUT';
     document.getElementById('dashTradeOkx').innerText=tradeMinOkx.toFixed(3)+' XAU (Delta)';
     document.getElementById('dashAgg').innerText=aggSec+'s';
     document.getElementById('dashSinyal').innerText=sinyalTxt;
+    document.getElementById('dashMode').innerText=modeLabel;
     document.getElementById('dashXaut').innerText=price?'$'+price.toFixed(2):'-';
     document.getElementById('dashMt5').innerText=mt5Price?'$'+mt5Price.toFixed(2)+' (RDP)':'Belum nyambung - RDP belum jalan';
     document.getElementById('dashWs').innerText=(d.exchanges?.bybit_trade||'-')+' / '+(d.exchanges?.okx_trade||'-');
@@ -188,7 +195,9 @@ async function load(){
     if(a){
       sigEl.innerText=a.signal; sigEl.className='signal '+a.signal;
       document.getElementById('setupId').innerText=a.setup_id||'-';
-      document.getElementById('activeDetail').innerHTML=`<b>${a.signal} ${a.size.toFixed(3)} XAUT @ $${a.price.toFixed(2)}</b><br>Source: ${a.source} • Jam: ${a.time_str} WIB • Filter: >= ${(a.trade_min_used||tradeMin).toFixed(3)} - LOLOS ✅<br>Nilai: <b>${fmtUSD(a.size*a.price)}</b><br><span style="color:#94a3b8;font-size:12px">${a.agg||'FUTURES PERP • Layering ON'}</span>`;
+      let rawInfo = (a.raw_signal && a.raw_signal !== a.signal) ? ` • Raw: ${a.raw_signal}` : '';
+      let modeInfo = `Mode: ${fmtMode(a.signal_mode || cfg.signal_mode)}${rawInfo}`;
+      document.getElementById('activeDetail').innerHTML=`<b>${a.signal} ${a.size.toFixed(3)} XAUT @ $${a.price.toFixed(2)}</b><br>Source: ${a.source} • Jam: ${a.time_str} WIB • Filter: >= ${(a.trade_min_used||tradeMin).toFixed(3)} - LOLOS ✅<br>Nilai: <b>${fmtUSD(a.size*a.price)}</b> • <span style="color:#facc15">${modeInfo}</span><br><span style="color:#94a3b8;font-size:12px">${a.agg||'FUTURES PERP • Layering ON'}</span>`;
     } else {
       sigEl.innerText='WAIT'; sigEl.className='signal WAIT';
       document.getElementById('setupId').innerText='-';
@@ -201,13 +210,15 @@ async function load(){
     let hist=d.history||[];
     document.getElementById('historyCount').innerText=hist.length+' sinyal';
     document.getElementById('historyBody').innerHTML=hist.length ? hist.slice(0,30).map(h=>{
-      return `<div class="hist-item"><span class="badge ${h.signal==='BUY'?'buy':'sell'}">${h.signal}</span> <b>${h.size.toFixed(3)} XAUT @ $${h.price.toFixed(2)}</b> - ${h.source} - ${h.time_str} WIB - Setup ${h.setup_id||''} - Nilai: <b>${fmtUSD(h.size*h.price)}</b><br><small style="color:#94a3b8">${h.agg||''}</small></div>`;
+      let hMode = fmtMode(h.signal_mode || cfg.signal_mode);
+      let hRaw = (h.raw_signal && h.raw_signal !== h.signal) ? ` (raw ${h.raw_signal})` : '';
+      return `<div class="hist-item"><span class="badge ${h.signal==='BUY'?'buy':'sell'}">${h.signal}</span> <b>${h.size.toFixed(3)} XAUT @ $${h.price.toFixed(2)}</b> - ${h.source} - ${h.time_str} WIB - Setup ${h.setup_id||''} - ${hMode}${hRaw} - Nilai: <b>${fmtUSD(h.size*h.price)}</b><br><small style="color:#94a3b8">${h.agg||''}</small></div>`;
     }).join('') : '<div class="empty">Belum ada history - belum ada trade yang lolos filter.</div>';
     let far=d.wallsFar||[];
     let renderFar=(el, arr)=>{ document.getElementById(el).innerHTML=arr.length?arr.map(l=>`<div class="row"><div class="left ${l.side==='BID'?'BID':'ASK'}">${l.side} $${l.price.toFixed(2)}</div><div class="right">${l.size.toFixed(3)} XAUT<br><small>${l.sources}</small></div></div>`).join(''):'<div class="empty">Lagi loading orderbook 200 level...</div>'; };
     renderFar('bidsFar', far.filter(w=>w.side==='BID').sort((a,b)=>b.size-a.size));
     renderFar('asksFar', far.filter(w=>w.side==='ASK').sort((a,b)=>b.size-a.size));
-    document.getElementById('status').innerText='Update: '+new Date().toLocaleTimeString('id-ID')+' • Realtime 0.8s • FUTURES PERP • Size Bybit '+tradeMin.toFixed(3)+' • Delta OKX '+tradeMinOkx.toFixed(3)+' • Agg '+aggSec+'s';
+    document.getElementById('status').innerText='Update: '+new Date().toLocaleTimeString('id-ID')+' • Realtime 0.8s • FUTURES PERP • Mode '+modeLabel+' • Size Bybit '+tradeMin.toFixed(3)+' • Delta OKX '+tradeMinOkx.toFixed(3)+' • Agg '+aggSec+'s';
   }catch(e){ document.getElementById('status').innerText='Gagal load: '+e.message; }
   isLoading = false;
 }
@@ -220,3 +231,4 @@ if('serviceWorker' in navigator){ window.addEventListener('load',()=>{ navigator
 </script>
 </body>
 </html>
+```[cite: 6]
